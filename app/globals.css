@@ -1,0 +1,31 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --ink: #101420;
+  --slate: #1A1F2E;
+  --rule: #2A3142;
+  --bone: #E8E9ED;
+  --haze: #8A92A6;
+  --indigo: #7C6AF5;
+  --jade: #2DD4A7;
+  --ember: #F26D5B;
+}
+
+html, body { background: var(--ink); color: var(--bone); }
+body { font-family: var(--font-body), system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+
+/* Semantic type split: mono = verified fact, sans = judgement */
+.data { font-family: var(--font-mono), ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+.eyebrow { font-family: var(--font-mono), ui-monospace, monospace; font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--haze); }
+.title { font-family: var(--font-display), system-ui, sans-serif; font-weight: 600; }
+
+.card { background: var(--slate); border: 1px solid var(--rule); border-radius: 16px; }
+.hair { border-color: var(--rule); }
+
+:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+}
