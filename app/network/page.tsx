@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { supabaseServer } from "@/lib/supabase-server";
 
 export const dynamic = "force-dynamic";
@@ -16,17 +17,24 @@ const LABELS: Record<string, string> = {
 export default async function Network() {
   const supabase = await supabaseServer();
 
-  const { data: contacts } = await supabase
+  const base = "id, name, organization, role_title, category, warmth, status, purpose";
+  const list = (columns: string) => supabase
     .from("contacts")
-    .select("id, name, organization, role_title, category, warmth, status, purpose")
+    .select(columns)
     .order("category", { ascending: true })
     .order("name", { ascending: true });
+
+  // email and phone arrive with supabase/hunter.sql; before that, read without them
+  let { data: contacts } = await list(`${base}, email, phone`);
+  if (!contacts) ({ data: contacts } = await list(base));
 
   const { data: targets } = await supabase
     .from("employers").select("name").eq("is_target", true);
 
   const targetNames = new Set((targets ?? []).map((t: any) => t.name.toLowerCase()));
   const all = (contacts ?? []) as any[];
+  const findHref = (c: any) =>
+    `/hunter?name=${encodeURIComponent(c.name)}&company=${encodeURIComponent(c.organization ?? "")}&contact=${c.id}`;
   const atTargets = all.filter((c) =>
     c.organization && targetNames.has(String(c.organization).toLowerCase().trim())
   );
@@ -77,6 +85,20 @@ export default async function Network() {
                   <p className="truncate text-[13px]" style={{ color: "var(--haze)" }}>
                     {[c.role_title, c.organization].filter(Boolean).join(" · ")}
                   </p>
+                  {c.email ? (
+                    <a href={`mailto:${c.email}`} className="data mt-1 block truncate text-[12px]" style={{ color: "var(--jade)" }}>
+                      {c.email}
+                    </a>
+                  ) : (
+                    <Link href={findHref(c)} className="mt-1 inline-block text-[12px]" style={{ color: "var(--indigo)" }}>
+                      Find email →
+                    </Link>
+                  )}
+                  {c.phone && (
+                    <a href={`tel:${String(c.phone).replace(/[^\d+]/g, "")}`} className="data mt-0.5 block truncate text-[12px]" style={{ color: "var(--haze)" }}>
+                      {c.phone}
+                    </a>
+                  )}
                 </div>
                 <span className="data shrink-0 text-[10px]"
                   style={{ color: c.warmth === "strong" ? "var(--jade)" : c.warmth === "warm" ? "var(--bone)" : "var(--haze)" }}>

@@ -3,7 +3,7 @@
 Deadline radar + dashboard. Login works, schema is written, both screens are live.
 Stage B (deck, queue, tracker, ingest) comes later.
 
-**Build verified:** `next build` compiles clean, 6 routes.
+**Build verified:** `next build` compiles clean, 10 routes.
 
 ---
 
@@ -84,24 +84,118 @@ allowance on post-completion OPT) as soon as that date exists.
   for 7 days gets a red edge. Sent / responses / rate across the top.
 - `/network` — your 45 contacts grouped by category, and at the top the count
   of people who actually work at your target firms. That number starts at 0.
+- `/hunter` — Dan's Hunter. Find a person's email and phone, read a company's
+  address format, or verify an address. See below.
+
+## Dan's Hunter
+
+`/hunter` — an email and contact finder. Type a name and a company; it asks
+every connected source at once and merges the answers into one ranked list.
+Every address shows where it was seen.
+
+```
+  name + company (or a LinkedIn / GitHub link)
+                    │
+   ┌────────┬───────┼────────┬────────┬────────┐
+ GitHub  Company  Public   Hunter   Apollo    PDL
+ (free)   site     web      (key)    (key)    (key)
+          (free)  (key)
+   └────────┴───────┼────────┴────────┴────────┘
+                    │  merge: one row per mailbox, receipts kept
+                    ▼
+   Personal (Gmail first) → Work → Phone → Format guesses
+                    │
+              Copy · Verify · Save to Network
+```
+
+Three modes:
+
+| Mode | You type | You get |
+|---|---|---|
+| Person | name + company or domain, or a LinkedIn / GitHub link | personal and work addresses, phone, each with its source |
+| Company | a company or domain | its address format, published addresses, mail host |
+| Verify | an address | format check, mail-server check, mailbox check (with a Hunter key) |
+
+### Sources
+
+| Source | Needs | What it adds |
+|---|---|---|
+| GitHub | nothing (`GITHUB_TOKEN` lifts the 60-calls-an-hour free limit) | public profile address, author address on public commits. Often a Gmail |
+| Company site | nothing | addresses the company prints on its own pages; reads its address format |
+| Public web | one of `FIRECRAWL_API_KEY`, `SERPER_API_KEY`, `BRAVE_API_KEY` | pages that name the person: personal sites, staff pages, papers |
+| Hunter | `HUNTER_API_KEY` | work address, company format, mailbox verification |
+| Apollo | `APOLLO_API_KEY` | work address, sometimes personal |
+| People Data Labs | `PDL_API_KEY` | personal addresses, mobile numbers |
+
+No key is required. With none, GitHub, the company site, format guesses and
+the mail-server check all work. Each key you add in Vercel → Environment
+Variables switches on one more source; the screen shows which are on.
+
+### Setup
+
+1. Supabase → SQL Editor → run `supabase/hunter.sql` (after `schema.sql`).
+   It adds `email`, `phone`, `linkedin_url` to `contacts` and creates the
+   lookup history. Until you run it, lookups still work; Save and history do not.
+2. Add any keys from the table above in Vercel, then redeploy.
+3. Open **Network**. Every contact without an address has a **Find email →**
+   link that runs the lookup and saves the answer back to that contact.
+
+### How to read a result
+
+- **Monospace address** = someone published it or a provider returned it. Tap
+  the receipt to see where.
+- **Sans address under "best guess"** = built from the company's format.
+  Nobody published it. Verify before you send.
+- **Strong / Likely / Possible / Long shot** is a ranking, not a probability.
+- A repeat lookup inside 30 days is served from history and costs no credits.
+  "Run it again" forces a fresh one.
+
+### What it does not do
+
+- It does not invent Gmail addresses. `john.smith@gmail.com` existing is not
+  proof it belongs to your John Smith, so personal addresses only appear when
+  a source ties them to the person.
+- It does not read LinkedIn, contact-seller pages or leaked data.
+- It does not test mailboxes over SMTP: serverless hosts block port 25.
+  Mailbox checks go through Hunter's verifier instead.
+- Apollo delivers fresh mobile numbers to a webhook later; this lookup does
+  not wait for that. Phone numbers come mainly from People Data Labs. Free
+  PDL plans answer contact fields with yes/no only, and the screen says so.
+
+### Code
+
+```
+lib/hunter/engine.ts          the waterfall: run, merge, rank
+lib/hunter/sources/*.ts       one file per source
+lib/hunter/text.ts            names, addresses, domains (pure)
+lib/hunter/patterns.ts        company address formats (pure)
+lib/hunter/http.ts            DNS lookup, public-page reader
+lib/hunter/server.ts          sign-in check, cache, history
+app/api/hunter/{find,domain,verify}/route.ts
+```
+
+`lib/hunter` imports nothing from Next.js or Supabase except `server.ts`, so
+the engine can move into its own product without a rewrite.
 
 ## Tests
 
 ```bash
-npx tsx tests/visa.test.ts
+npm test
 ```
 
-15 cases covering the visa exclusion detector, including the real Guidehouse
-posting wording that rules out F-1 and J-1 candidates. All pass. If you ever
-change `lib/visa.ts`, run this first.
+- `tests/visa.test.ts` — 15 cases covering the visa exclusion detector,
+  including the real Guidehouse posting wording that rules out F-1 and J-1
+  candidates. If you ever change `lib/visa.ts`, run this first.
+- `tests/hunter.test.ts` — 102 cases for Dan's Hunter. No network: every
+  provider is replaced by a fixture shaped like its documented response.
 
 ## Structure
 
 ```
-app/          layout, login, auth callback, dashboard, radar
-components/   Nav, Countdown, MilestoneRow, DeadlineRow, AddWindow
-lib/          supabase-browser (anon), supabase-server (+ admin), dates
-supabase/     schema.sql
+app/          layout, login, auth callback, dashboard, radar, hunter, api/hunter
+components/   Nav, Countdown, MilestoneRow, DeadlineRow, AddWindow, HunterPanel, HunterResults
+lib/          supabase-browser (anon), supabase-server (+ admin), dates, hunter/
+supabase/     schema.sql, hunter.sql
 middleware.ts auth guard — everything outside /login needs a session
 ```
 

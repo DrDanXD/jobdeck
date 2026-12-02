@@ -7,6 +7,7 @@ const TABS = [
   { href: "/radar", label: "Radar" },
   { href: "/tracker", label: "Tracker" },
   { href: "/network", label: "Network" },
+  { href: "/hunter", label: "Hunter" },
 ];
 
 export default function Nav() {
