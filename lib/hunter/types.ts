@@ -2,7 +2,7 @@
 // The engine has no Next.js or Supabase imports, so it can be lifted into its
 // own product (API, extension, CLI) without touching this folder.
 
-export type SourceId = "github" | "site" | "web" | "hunter" | "apollo" | "pdl" | "pattern";
+export type SourceId = "github" | "github-org" | "site" | "web" | "hunter" | "apollo" | "pdl" | "pattern";
 
 export type EmailKind = "personal" | "work" | "role";
 
@@ -143,8 +143,9 @@ export interface MxInfo {
 export interface PatternInfo {
   pattern: string;
   /** provider = declared by a data provider; named = matched against known people;
-      shape = inferred from the look of public addresses at the domain */
-  basis: "provider" | "named" | "shape";
+      shape = inferred from the look of public addresses at the domain;
+      single = the domain uses one word before the @, but which name is unknown */
+  basis: "provider" | "named" | "shape" | "single";
   votes: number;
 }
 

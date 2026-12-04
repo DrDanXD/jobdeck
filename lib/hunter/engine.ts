@@ -15,11 +15,12 @@ import {
 } from "./text";
 import { detectPattern, guessWorkEmails } from "./patterns";
 import { githubSource } from "./sources/github";
+import { githubOrgSource } from "./sources/github-org";
 import { siteSource } from "./sources/site";
 import { hasWebKey, resolveDomain, webSource } from "./sources/web";
 import { apolloSource, hunterGet, hunterSource, pdlSource } from "./sources/providers";
 
-const OPEN: Source[] = [githubSource, siteSource, webSource];
+const OPEN: Source[] = [githubSource, githubOrgSource, siteSource, webSource];
 const PROVIDERS: Source[] = [hunterSource, apolloSource, pdlSource];
 export const ALL_SOURCES: Source[] = [...OPEN, ...PROVIDERS];
 
@@ -301,6 +302,7 @@ export async function searchDomain(input: string, ctx: Ctx): Promise<DomainResul
   const [mx, ...runs] = await Promise.all([
     lookupMx(domain, ctx),
     runSource(siteSource, q, ctx),
+    runSource(githubOrgSource, q, ctx),
     runSource(webSource, q, ctx),
     hunterRun ?? runSource(hunterSource, q, ctx),
   ]);

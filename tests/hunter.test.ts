@@ -104,6 +104,14 @@ async function main() {
   eq("pattern: team mailboxes and list hosts are not people",
     detectPattern([ex("press.office@acmerobotics.io"), ex("client.services@acmerobotics.io"), ex("dev-team@lists.acmerobotics.io"), ex("bob.stone@lists.acmerobotics.io")], "acmerobotics.io"),
     null);
+  eq("pattern: one word before the @ is a shape we can read, but not which name",
+    detectPattern([ex("zygi@acme.io"), ex("steinke@acme.io"), ex("press@acme.io")], "acme.io"),
+    { pattern: "{first}", basis: "single", votes: 2 });
+  eq("pattern: one single address is not enough",
+    detectPattern([ex("zygi@acme.io"), ex("info@acme.io")], "acme.io"), null);
+  eq("guess: a one-word format offers both names and says why",
+    guessWorkEmails(ada, "acme.io", { pattern: "{first}", basis: "single", votes: 2 }).map((g) => [g.value, g.confidence]),
+    [["ada@acme.io", 50], ["quill@acme.io", 45]]);
   eq("guess: known format gives one confident guess",
     guessWorkEmails(ada, "acmerobotics.io", { pattern: "{f}{last}", basis: "named", votes: 3 }).map((g) => [g.value, g.confidence]),
     [["aquill@acmerobotics.io", 70]]);
@@ -159,7 +167,7 @@ async function main() {
   eq("person: github profile carried over", [r1.profile.github, r1.profile.location], ["https://github.com/adaquill", "Baltimore"]);
   eq("person: a script link in a stranger's profile is never passed on", r1.profile.website, undefined);
   eq("person: source states", r1.sources.map((s) => [s.id, s.state]),
-    [["github", "ok"], ["site", "ok"], ["web", "locked"], ["hunter", "locked"], ["apollo", "locked"], ["pdl", "locked"]]);
+    [["github", "ok"], ["github-org", "empty"], ["site", "ok"], ["web", "locked"], ["hunter", "locked"], ["apollo", "locked"], ["pdl", "locked"]]);
   ok("person: the other commit author and the bot never appear",
     !JSON.stringify(r1.emails).includes("other@gmail.com") && !JSON.stringify(r1.emails).includes("bot@elsewhere.io"));
   ok("person: no key, no paid call", !free.calls.some((u) => /hunter\.io|apollo\.io|peopledatalabs|firecrawl|brave|serper/.test(u)));
@@ -215,7 +223,8 @@ async function main() {
   eq("waterfall: same phone from two providers is one row", r2.phones.map((p) => [p.value, p.evidence.length]), [["+14105550100", 2]]);
   eq("waterfall: a provider's profile beats GitHub's", [r2.profile.title, r2.profile.company], ["CTO", "Acme Robotics"]);
   ok("waterfall: linkedin link kept", (r2.profile.linkedin ?? "").includes("linkedin.com/in/ada-quill"));
-  eq("waterfall: every source answered", r2.sources.map((s) => s.state), ["ok", "ok", "ok", "ok", "ok", "ok"]);
+  // github-org is "empty" here: this fixture serves no commit search. It has its own block below.
+  eq("waterfall: every source answered", r2.sources.map((s) => s.state), ["ok", "empty", "ok", "ok", "ok", "ok", "ok"]);
   ok("waterfall: firecrawl ran dry, brave took over", all.calls.some((u) => u.includes("firecrawl")) && all.calls.some((u) => u.includes("brave")));
 
   // LinkedIn link only: providers name the person, then the open sources search by that name
@@ -249,6 +258,41 @@ async function main() {
   eq("format: domain adopted from the provider", r5.query.domain, "acmerobotics.io");
   eq("format: one guess from the reported format", r5.emails.map((e) => [e.value, e.basis, e.confidence]), [["ada@acmerobotics.io", "guess", 75]]);
 
+  // ---------- GitHub commits: a company's own repositories ----------
+  const orgNet = net([
+    MX_GOOGLE,
+    [/\/search\/users\?q=.*type%3Aorg/, () => json({ items: [{ login: "acmerobotics" }] })],
+    ["https://api.github.com/search/commits", () => json({ items: [
+      { html_url: "https://github.com/acmerobotics/arm/commit/a", commit: { author: { name: "Bob Stone", email: "bstone@acmerobotics.io" } } },
+      { html_url: "https://github.com/acmerobotics/arm/commit/b", commit: { author: { name: "Cy Vega", email: "cvega@acmerobotics.io" } } },
+      { html_url: "https://github.com/acmerobotics/arm/commit/c", commit: { author: { name: "GitHub Actions", email: "actions@github.com" } } },
+      { html_url: "https://github.com/acmerobotics/arm/commit/d", commit: { author: { name: "Ada Quill", email: "ada.quill@gmail.com" } } },
+      { html_url: "https://github.com/acmerobotics/arm/commit/e", commit: { author: { name: "Outside Helper", email: "helper@elsewhere.io" } } },
+    ] })],
+    ["https://api.github.com/search/users", () => json({ total_count: 0, items: [] })],
+  ]);
+
+  const org = await findPerson({ name: "Ada Quill", company: "acmerobotics.io" }, orgNet);
+  eq("commits: the company's format is cracked from its own commit history",
+    org.pattern, { pattern: "{f}{last}", basis: "named", votes: 2 });
+  eq("commits: a commit she signed becomes her address, with the commit as the receipt",
+    org.emails.filter((e) => e.basis === "found").map((e) => [e.value, e.evidence[0].label, e.evidence[0].note]),
+    [["ada.quill@gmail.com", "Commit in acmerobotics", "signed \"Ada Quill\" in acmerobotics's code"]]);
+  eq("commits: and her work address follows the cracked format",
+    org.emails.filter((e) => e.basis === "guess").map((e) => [e.value, e.confidence]), [["aquill@acmerobotics.io", 65]]);
+  ok("commits: build robots are not people", !JSON.stringify(org).includes("actions@github.com"));
+  ok("commits: an outside contributor's own domain is not treated as the company's", !JSON.stringify(org).includes("helper@elsewhere.io"));
+
+  const orgDomain = await searchDomain("acmerobotics.io", orgNet);
+  eq("commits: company search uses it too",
+    orgDomain.emails.map((e) => e.value), ["bstone@acmerobotics.io", "cvega@acmerobotics.io"]);
+  eq("commits: with the people named", orgDomain.emails.map((e) => e.name), ["Bob Stone", "Cy Vega"]);
+
+  const noOrg = await findPerson({ name: "Ada Quill", company: "acmerobotics.io" },
+    net([MX_GOOGLE, [/\/search\/users\?q=.*type%3Aorg/, () => json({ items: [] })]]));
+  eq("commits: no matching organisation is simply empty",
+    noOrg.sources.find((s) => s.id === "github-org")?.state, "empty");
+
   // ---------- company search ----------
   const d1 = await searchDomain("https://www.acmerobotics.io/about", net([MX_GOOGLE, ...site]));
   eq("company: people first, shared inbox last", d1.emails.map((e) => [e.value, e.kind]),
@@ -280,7 +324,7 @@ async function main() {
   // ---------- catalog ----------
   eq("catalog: free sources on, paid ones wait for a key",
     sourceCatalog({ BRAVE_API_KEY: "k" }).map((s) => [s.id, s.enabled]),
-    [["github", true], ["site", true], ["web", true], ["hunter", false], ["apollo", false], ["pdl", false]]);
+    [["github", true], ["github-org", true], ["site", true], ["web", true], ["hunter", false], ["apollo", false], ["pdl", false]]);
   ok("catalog: never contains a key value", !JSON.stringify(sourceCatalog({ HUNTER_API_KEY: "secret-123" })).includes("secret-123"));
 
   console.log(`\n${pass} passed, ${fail} failed`);

@@ -8,7 +8,8 @@ import { cleanEmail, fold } from "../text";
 
 const API = "https://api.github.com";
 
-async function gh(ctx: Ctx, path: string): Promise<any> {
+/** One GitHub API call. Null when the thing does not exist; throws a SourceError when GitHub says no. */
+export async function gh(ctx: Ctx, path: string): Promise<any> {
   const headers: Record<string, string> = {
     accept: "application/vnd.github+json",
     "user-agent": UA,

@@ -96,11 +96,11 @@ Every address shows where it was seen.
 ```
   name + company (or a LinkedIn / GitHub link)
                     │
-   ┌────────┬───────┼────────┬────────┬────────┐
- GitHub  Company  Public   Hunter   Apollo    PDL
- (free)   site     web      (key)    (key)    (key)
-          (free)  (key)
-   └────────┴───────┼────────┴────────┴────────┘
+   ┌───────┬───────┬┴──────┬────────┬────────┐
+ GitHub  GitHub  Company  Public  Hunter  Apollo  PDL
+ profile commits  site     web    (key)   (key)   (key)
+ (free)  (free)  (free)   (key)
+   └───────┴───────┴┬──────┴────────┴────────┘
                     │  merge: one row per mailbox, receipts kept
                     ▼
    Personal (Gmail first) → Work → Phone → Format guesses
@@ -121,6 +121,7 @@ Three modes:
 | Source | Needs | What it adds |
 |---|---|---|
 | GitHub | nothing (`GITHUB_TOKEN` lifts the 60-calls-an-hour free limit) | public profile address, author address on public commits. Often a Gmail |
+| GitHub commits | nothing (`GITHUB_TOKEN` lifts search from 10/min to 30/min) | reads a company's **own** public repositories. The single best free way to crack a tech company's address format |
 | Company site | nothing | addresses the company prints on its own pages; reads its address format |
 | Public web | one of `FIRECRAWL_API_KEY`, `SERPER_API_KEY`, `BRAVE_API_KEY` | pages that name the person: personal sites, staff pages, papers |
 | Hunter | `HUNTER_API_KEY` | work address, company format, mailbox verification |
@@ -147,6 +148,11 @@ Variables switches on one more source; the screen shows which are on.
 - **Sans address under "best guess"** = built from the company's format.
   Nobody published it. Verify before you send.
 - **Strong / Likely / Possible / Long shot** is a ranking, not a probability.
+- **Address format** is the real prize. Crack a company's format once and you
+  can build an address for anyone there. Formats come from a provider, from
+  matching real addresses against known names, or from the shape of public
+  addresses. When a company uses one word before the @, the screen offers both
+  the first and the last name, because the shape alone cannot say which.
 - A repeat lookup inside 30 days is served from history and costs no credits.
   "Run it again" forces a fresh one.
 
@@ -186,7 +192,7 @@ npm test
 - `tests/visa.test.ts` — 15 cases covering the visa exclusion detector,
   including the real Guidehouse posting wording that rules out F-1 and J-1
   candidates. If you ever change `lib/visa.ts`, run this first.
-- `tests/hunter.test.ts` — 102 cases for Dan's Hunter. No network: every
+- `tests/hunter.test.ts` — 113 cases for Dan's Hunter. No network: every
   provider is replaced by a fixture shaped like its documented response.
 
 ## Structure

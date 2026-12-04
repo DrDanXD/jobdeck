@@ -93,6 +93,18 @@ export function detectPattern(examples: DomainExample[], domain: string): Patter
   }
   const s = tally(shape);
   if (s && s.votes >= 2 && s.votes * 2 > s.total) return { pattern: s.pattern, basis: "shape", votes: s.votes };
+
+  // One word before the @ ("zygi@", "steinke@"). We know the shape but not
+  // whether it is the first or the last name, so say so rather than pick.
+  const singles = new Set<string>();
+  for (const e of atDomain) {
+    const { local, domain: d } = splitEmail(e.email);
+    if (d !== domain) continue;
+    if (/^[a-z]{2,}$/.test(local) && !isRoleWord(local)) singles.add(local);
+  }
+  if (singles.size >= 2 && singles.size > (s?.total ?? 0)) {
+    return { pattern: "{first}", basis: "single", votes: singles.size };
+  }
   return null;
 }
 
@@ -106,6 +118,13 @@ export function guessWorkEmails(name: PersonName, domain: string, known: Pattern
     if (out.some((e) => e.value === value)) return;
     out.push({ value, confidence, evidence: { source: "pattern", label: "Format guess", note } });
   };
+
+  if (known?.basis === "single") {
+    const how = `${domain} uses one word before the @ (${known.votes} real addresses here). It could be either name.`;
+    push("{first}", 50, how);
+    push("{last}", 45, how);
+    return out;
+  }
 
   if (known) {
     const confidence =
