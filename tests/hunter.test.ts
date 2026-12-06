@@ -95,6 +95,11 @@ async function main() {
   eq("pattern: apply", applyPattern("{f}{last}", ada), "aquill");
   eq("pattern: an initial cannot fill {first}", applyPattern("{first}.{last}", parseName("T. Kumar")!), null);
   eq("pattern: reverse lookup", patternOf("ada.quill", "Ada", "Quill"), "{first}.{last}");
+  eq("pattern: a trailing number is still the same format",
+    patternOf("aquill3", "Ada", "Quill"), "{f}{last}");
+  eq("pattern: a format detected despite the collision numbers",
+    detectPattern([ex("aquill3@acme.io", "Ada", "Quill"), ex("bstone@acme.io", "Bob", "Stone")], "acme.io"),
+    { pattern: "{f}{last}", basis: "named", votes: 2 });
   eq("pattern: learned from named people",
     detectPattern([ex("bstone@acmerobotics.io", "Bob", "Stone"), ex("cvega@acmerobotics.io", "Cy", "Vega"), ex("info@acmerobotics.io")], "acmerobotics.io"),
     { pattern: "{f}{last}", basis: "named", votes: 2 });
@@ -287,6 +292,33 @@ async function main() {
   eq("commits: company search uses it too",
     orgDomain.emails.map((e) => e.value), ["bstone@acmerobotics.io", "cvega@acmerobotics.io"]);
   eq("commits: with the people named", orgDomain.emails.map((e) => e.name), ["Bob Stone", "Cy Vega"]);
+
+  // A university keeps its addresses in a lab's organisation, well down the
+  // search results, so a token buys a wider scan.
+  const manyOrgs = (env: Record<string, string>) => {
+    const n = net([
+      MX_GOOGLE,
+      [/\/search\/users\?q=.*type%3Aorg/, () => json({ items: [{ login: "uni-coursera" }, { login: "uni-dvrk" }, { login: "uni-lab" }] })],
+      [/\/search\/commits\?q=.*org%3Auni-lab/, () => json({ items: [
+        { html_url: "https://github.com/uni-lab/x/commit/a", commit: { author: { name: "Bob Stone", email: "bstone@acmerobotics.io" } } },
+        { html_url: "https://github.com/uni-lab/x/commit/b", commit: { author: { name: "Cy Vega", email: "cvega3@acmerobotics.io" } } },
+      ] })],
+      ["https://api.github.com/search/commits", () => json({ items: [] })],
+      ["https://api.github.com/search/users", () => json({ total_count: 0, items: [] })],
+    ], env);
+    return n;
+  };
+  const withToken = manyOrgs({ GITHUB_TOKEN: "t" });
+  const deep = await searchDomain("acmerobotics.io", withToken);
+  eq("commits: a token scans several organisations and reaches the third",
+    deep.emails.map((e) => e.value), ["bstone@acmerobotics.io", "cvega3@acmerobotics.io"]);
+  eq("commits: and cracks the format through the collision number",
+    deep.pattern, { pattern: "{f}{last}", basis: "named", votes: 2 });
+
+  const noToken = manyOrgs({});
+  const shallow = await searchDomain("acmerobotics.io", noToken);
+  eq("commits: without a token only the first organisation is scanned, to stay inside the free limit",
+    [shallow.emails.length, noToken.calls.filter((u) => u.includes("/search/commits")).length], [0, 2]);
 
   const noOrg = await findPerson({ name: "Ada Quill", company: "acmerobotics.io" },
     net([MX_GOOGLE, [/\/search\/users\?q=.*type%3Aorg/, () => json({ items: [] })]]));

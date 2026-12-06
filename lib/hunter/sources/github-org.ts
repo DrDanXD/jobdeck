@@ -25,13 +25,18 @@ function signedBy(displayName: string, q: Query): boolean {
   return tokens.includes(fold(q.name.first)) && tokens.includes(fold(q.name.last));
 }
 
-/** The company's GitHub organisation. The top match is reliably the right one. */
-async function findOrg(q: Query, ctx: Ctx): Promise<string | null> {
+/**
+ * The company's GitHub organisations. A company often has several
+ * ("anthropics", "anthropic-labs") and a university has dozens, with the
+ * useful one well down the list, so we scan a few — but only when a token
+ * lifts the search limit from 10/min to 30/min.
+ */
+async function findOrgs(q: Query, ctx: Ctx, limit: number): Promise<string[]> {
   const label = q.company ?? q.domain!.split(".")[0];
-  if (label.length < 2) return null;
-  const found = await gh(ctx, `/search/users?q=${encodeURIComponent(`${label} type:org`)}&per_page=3`);
+  if (label.length < 2) return [];
+  const found = await gh(ctx, `/search/users?q=${encodeURIComponent(`${label} type:org`)}&per_page=5`);
   const items = Array.isArray(found?.items) ? found.items : [];
-  return items[0]?.login ?? null;
+  return items.slice(0, limit).map((i: any) => i.login).filter(Boolean);
 }
 
 export const githubOrgSource: Source = {
@@ -44,19 +49,30 @@ export const githubOrgSource: Source = {
   },
 
   async run(q, ctx): Promise<SourceOutput> {
-    const org = await findOrg(q, ctx);
-    if (!org) return {};
+    const orgs = await findOrgs(q, ctx, ctx.env.GITHUB_TOKEN ? 3 : 1);
+    if (orgs.length === 0) return {};
 
-    const searches = await Promise.all(
-      TERMS.map((t) => gh(ctx, `/search/commits?q=${encodeURIComponent(`${t} org:${org}`)}&per_page=30`)),
+    // One org can rate-limit without sinking the others.
+    const jobs = orgs.flatMap((org) =>
+      TERMS.map(async (t) => ({
+        org,
+        result: await gh(ctx, `/search/commits?q=${encodeURIComponent(`${t} org:${org}`)}&per_page=30`),
+      })),
     );
+    const settled = await Promise.allSettled(jobs);
+    const searches = settled
+      .filter((r): r is PromiseFulfilledResult<{ org: string; result: any }> => r.status === "fulfilled")
+      .map((r) => r.value);
+    if (searches.length === 0 && settled.length > 0) {
+      throw (settled[0] as PromiseRejectedResult).reason;
+    }
 
     const root = q.domain ? registrable(q.domain) : null;
     const examples: DomainExample[] = [];
     const emails: RawEmail[] = [];
     const seen = new Set<string>();
 
-    for (const result of searches) {
+    for (const { org, result } of searches) {
       for (const item of Array.isArray(result?.items) ? result.items : []) {
         const author = item?.commit?.author ?? {};
         const email = cleanEmail(author.email);
@@ -100,7 +116,7 @@ export const githubOrgSource: Source = {
       emails,
       examples,
       note: examples.length === 0 && emails.length === 0
-        ? `${org}'s public commits carry no ${q.domain ?? "company"} addresses`
+        ? `no ${q.domain ?? "company"} addresses in the public commits of ${orgs.join(", ")}`
         : undefined,
     };
   },

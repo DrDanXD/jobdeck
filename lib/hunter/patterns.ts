@@ -40,8 +40,13 @@ export function applyPattern(pattern: string, name: PersonName): string | null {
 /** Which format produced this address, given the person's name? */
 export function patternOf(local: string, first: string, last: string): string | null {
   const name: PersonName = { full: `${first} ${last}`, first, last, middle: [] };
+  const got = local.toLowerCase();
+  // "cpaxton3" is still {f}{last}: a number is what gets added when two
+  // people at a university or a large firm would otherwise collide.
+  const bare = got.replace(/\d+$/, "");
   for (const p of COMMON_PATTERNS) {
-    if (applyPattern(p, name) === local.toLowerCase()) return p;
+    const built = applyPattern(p, name);
+    if (built && (built === got || built === bare)) return p;
   }
   return null;
 }

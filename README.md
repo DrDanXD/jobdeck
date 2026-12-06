@@ -132,6 +132,24 @@ No key is required. With none, GitHub, the company site, format guesses and
 the mail-server check all work. Each key you add in Vercel → Environment
 Variables switches on one more source; the screen shows which are on.
 
+### Running it for nothing
+
+`GITHUB_TOKEN` is free, needs no card, and is the one credential worth having.
+Make it at github.com → Settings → Developer settings → Personal access
+tokens. No scopes needed: public data only. It buys three things:
+
+- profile lookups go from 60/hour to 5,000/hour
+- search goes from 10/min to 30/min
+- the commits source scans the top 3 organisations instead of 1
+
+That third one is what cracks a university. A company's addresses sit in its
+first organisation; a university's sit in some lab's organisation several
+places down the list. Measured on real data: `jhu.edu` addresses live in
+`JHU-CLSP` and `jhu-lcsr`, the 3rd and 5th results for "jhu".
+
+Paid sources are all optional and the tool degrades to the free ones when a
+key is missing or its credits run out. Nothing stops working.
+
 ### Setup
 
 1. Supabase → SQL Editor → run `supabase/hunter.sql` (after `schema.sql`).
@@ -148,6 +166,9 @@ Variables switches on one more source; the screen shows which are on.
 - **Sans address under "best guess"** = built from the company's format.
   Nobody published it. Verify before you send.
 - **Strong / Likely / Possible / Long shot** is a ranking, not a probability.
+- A **number on the end** (`cpaxton3`) is what a university or a large firm
+  adds when two people would otherwise collide. The format is still the same;
+  the number is not predictable, so verify before sending.
 - **Address format** is the real prize. Crack a company's format once and you
   can build an address for anyone there. Formats come from a provider, from
   matching real addresses against known names, or from the shape of public
@@ -192,7 +213,7 @@ npm test
 - `tests/visa.test.ts` — 15 cases covering the visa exclusion detector,
   including the real Guidehouse posting wording that rules out F-1 and J-1
   candidates. If you ever change `lib/visa.ts`, run this first.
-- `tests/hunter.test.ts` — 113 cases for Dan's Hunter. No network: every
+- `tests/hunter.test.ts` — 118 cases for Dan's Hunter. No network: every
   provider is replaced by a fixture shaped like its documented response.
 
 ## Structure
