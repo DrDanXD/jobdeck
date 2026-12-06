@@ -1,0 +1,4 @@
+-r requirements.txt
+pynput>=1.7
+pyperclip>=1.8
+faster-whisper>=1.0

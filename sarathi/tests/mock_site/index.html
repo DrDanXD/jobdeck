@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>MockChat</title>
+<style>
+  body { font-family: sans-serif; margin: 0; display: flex; height: 100vh; }
+  nav { width: 220px; border-right: 1px solid #ccc; padding: 8px; }
+  nav a { display: block; padding: 4px 0; }
+  main { flex: 1; display: flex; flex-direction: column; padding: 12px; }
+  #messages { flex: 1; overflow: auto; }
+  #composer { border: 1px solid #888; min-height: 40px; padding: 6px; }
+</style>
+</head>
+<body>
+<!-- A fake AI chat site shaped like Claude / ChatGPT / Gemini:
+     sidebar links to saved chats, an editable message box, streamed replies,
+     and a Stop button while the reply is being written. -->
+<nav>
+  <a href="/new">New chat</a>
+  <div>Recents</div>
+  <a href="/chat/aaaa1111-pitch">Pitch deck for investors</a>
+  <a href="/chat/bbbb2222-brain">Brain aging research notes</a>
+  <a href="/chat/cccc3333-visa">O-1 visa evidence plan</a>
+</nav>
+<main>
+  <div id="messages"></div>
+  <div id="composer" contenteditable="true"></div>
+</main>
+<script>
+const SAVED = {
+  "/chat/aaaa1111-pitch": ["User: help me with my pitch deck", "AI: Lead with the problem: brain aging costs billions."],
+  "/chat/bbbb2222-brain": ["User: what drives brain aging", "AI: Inflammation, vascular health and sleep all matter."],
+  "/chat/cccc3333-visa": ["User: list evidence for O-1", "AI: Awards, press, judging, original contributions."],
+};
+const messages = document.getElementById("messages");
+const composer = document.getElementById("composer");
+function render(path) {
+  messages.innerHTML = "";
+  (SAVED[path] || []).forEach(t => { const p = document.createElement("p"); p.textContent = t; messages.appendChild(p); });
+  document.title = path.startsWith("/chat/") ? "Chat " + path : "MockChat";
+}
+document.querySelectorAll("nav a").forEach(a => a.addEventListener("click", e => {
+  e.preventDefault();
+  history.pushState({}, "", a.getAttribute("href"));
+  render(location.pathname);
+}));
+composer.addEventListener("keydown", e => {
+  if (e.key !== "Enter") return;
+  e.preventDefault();
+  const text = composer.innerText.trim();
+  if (!text) return;
+  composer.innerText = "";
+  const u = document.createElement("p"); u.textContent = "User: " + text; messages.appendChild(u);
+  const stop = document.createElement("button"); stop.setAttribute("aria-label", "Stop response"); stop.textContent = "Stop";
+  document.querySelector("main").appendChild(stop);
+  const reply = document.createElement("p"); reply.textContent = "AI:"; messages.appendChild(reply);
+  const words = ("You said " + text + ". Here is a streamed answer with several words.").split(" ");
+  let i = 0;
+  const timer = setInterval(() => {
+    reply.textContent += " " + words[i++];
+    if (i >= words.length) { clearInterval(timer); stop.remove(); }
+  }, 120);
+});
+render(location.pathname);
+</script>
+</body>
+</html>

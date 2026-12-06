@@ -1,0 +1,7 @@
+-r requirements.txt
+pyobjc-framework-Quartz>=10.0
+pyobjc-framework-ApplicationServices>=10.0
+pyobjc-framework-Cocoa>=10.0
+# Speech-to-text: MLX on Apple Silicon (fastest), faster-whisper on Intel Macs
+mlx-whisper>=0.4 ; platform_machine == "arm64"
+faster-whisper>=1.0 ; platform_machine != "arm64"

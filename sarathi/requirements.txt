@@ -1,0 +1,5 @@
+# Shared by every platform
+anthropic>=2.17
+websocket-client>=1.7
+numpy>=1.26
+sounddevice>=0.4.6
