@@ -66,6 +66,17 @@ async function main() {
     extractEmails("logo@2x.png you@example.com 9f8e7d6c5b4a39281706f5e4d3c2b1a0@o1.ingest.sentry.io real@acmerobotics.io."),
     ["real@acmerobotics.io"]);
   eq("extract: url-encoded mailto", extractEmails("mailto:ada%40acmerobotics.io"), ["ada@acmerobotics.io"]);
+  // A space beside the @ is the commonest anti-scraper trick. Real example:
+  // thepetlongevityproject.com publishes its only address this way.
+  eq(
+    "extract: space before the @, in caps",
+    extractEmails("IF YOU CANNOT REACH US BY PHONE, E-MAIL ME AT: DRN @THEPETLONGEVITYPROJECT.COM"),
+    ["drn@thepetlongevityproject.com"],
+  );
+  eq("extract: space on both sides of the @", extractEmails("ada @ acmerobotics.io"), ["ada@acmerobotics.io"]);
+  eq("extract: space after the @", extractEmails("ada@ acmerobotics.io"), ["ada@acmerobotics.io"]);
+  eq("extract: a sentence ending in a bare domain names no mailbox", extractEmails("E-mail me @acmerobotics.io"), []);
+  eq("extract: a handle is not an address", extractEmails("Follow us @acmerobotics on X"), []);
   ok("isEmail accepts a normal address", isEmail("ada.quill+news@gmail.com"));
   ok("isEmail rejects double dots", !isEmail("ada..quill@gmail.com"));
   eq("cleanEmail: github noreply is unusable", cleanEmail("123+ada@users.noreply.github.com"), null);

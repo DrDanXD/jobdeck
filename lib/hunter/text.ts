@@ -135,13 +135,33 @@ export function cleanEmail(s: unknown): string | null {
 }
 
 /** Turn written-out addresses ("jane [at] gmail [dot] com", "jane%40gmail.com") into plain ones. */
+// Words that end a sentence in front of a bare domain. "E-MAIL ME @acme.com"
+// names no mailbox, so "me" must not become one.
+const NOT_LOCAL = new Set([
+  "me", "us", "at", "to", "the", "a", "an", "or", "and", "is", "my", "our",
+  "email", "e-mail", "mail", "write", "contact", "reach", "call", "here",
+]);
+
+// A real domain: labels, then a dotted TLD of letters.
+const HOST_FRAG = "[a-z0-9-]+(?:\\.[a-z0-9-]+)*\\.[a-z]{2,}";
+
 export function plainAddresses(text: string): string {
   return text
     .replace(/\\u00[0-9a-f]{2}/gi, " ")
     .replace(/%40/gi, "@")
     .replace(/%20/gi, " ")
     .replace(/\s*[\[({]\s*at\s*[\])}]\s*/gi, "@")
-    .replace(/\s*[\[({]\s*dot\s*[\])}]\s*/gi, ".");
+    .replace(/\s*[\[({]\s*dot\s*[\])}]\s*/gi, ".")
+    // "DRN @THEPETLONGEVITYPROJECT.COM" — a space beside the @ is the
+    // commonest way a site hides an address from a scraper. Close the gap
+    // only when the right side is a real domain and the left side is a
+    // plausible mailbox rather than the last word of the sentence.
+    .replace(
+      new RegExp(`([a-z0-9._%+-]{2,})\\s+@\\s*(${HOST_FRAG})`, "gi"),
+      (whole, local: string, domain: string) =>
+        NOT_LOCAL.has(local.toLowerCase()) ? whole : `${local}@${domain}`,
+    )
+    .replace(new RegExp(`([a-z0-9._%+-]{2,})@\\s+(${HOST_FRAG})`, "gi"), "$1@$2");
 }
 
 /**
