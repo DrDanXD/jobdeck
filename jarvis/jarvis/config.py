@@ -1,5 +1,5 @@
 """Settings. Every value can be overridden with an environment variable or a
-line in ~/.sarathi/.env (KEY=value)."""
+line in ~/.jarvis/.env (KEY=value)."""
 
 from __future__ import annotations
 
@@ -8,11 +8,11 @@ import platform
 from dataclasses import dataclass
 from pathlib import Path
 
-HOME_DIR = Path(os.environ.get("SARATHI_HOME", Path.home() / ".sarathi"))
+HOME_DIR = Path(os.environ.get("JARVIS_HOME", Path.home() / ".jarvis"))
 
 
 def load_dotenv() -> None:
-    """Read KEY=value lines from ~/.sarathi/.env and ./.env (no overwrite)."""
+    """Read KEY=value lines from ~/.jarvis/.env and ./.env (no overwrite)."""
     for path in (HOME_DIR / ".env", Path.cwd() / ".env"):
         if not path.is_file():
             continue
@@ -72,27 +72,42 @@ class Config:
     # Mouth.
     speak: bool
     voice_rate: int
-    # Hands (the browser Sarathi drives for Claude / ChatGPT / Gemini).
+    # Hands (the browser Jarvis drives for Claude / ChatGPT / Gemini).
     browser_path: str
     cdp_port: int
     profile_dir: str
     default_site: str
+    # Persona and presence.
+    name: str = "Jarvis"
+    call_me: str = "sir"        # how Jarvis addresses you; empty for nothing
+    voice: str = "Daniel"       # a British English voice that ships with macOS
+    ack: str = "chime"          # after a quick command: chime, voice ("Done, sir.") or off
+    hud: str = "corner"         # the glowing core on screen: corner, center or off
+    wake: bool = False          # also listen for "Hey Jarvis" (hands-free)
+    wake_threshold: float = 0.5
 
     @classmethod
     def load(cls) -> "Config":
         load_dotenv()
         env = os.environ.get
         return cls(
-            model=env("SARATHI_MODEL", "claude-opus-5-5"),
-            effort=env("SARATHI_EFFORT", "low"),
-            fast_mode=_flag("SARATHI_FAST", False),
-            stt_backend=env("SARATHI_STT", "auto"),
-            stt_model=env("SARATHI_STT_MODEL", ""),
-            hotkey=env("SARATHI_HOTKEY", "right_option"),
-            speak=_flag("SARATHI_SPEAK", True),
-            voice_rate=int(env("SARATHI_VOICE_RATE", "215")),
-            browser_path=env("SARATHI_BROWSER", "") or _default_browser(),
-            cdp_port=int(env("SARATHI_CDP_PORT", "9222")),
-            profile_dir=env("SARATHI_PROFILE_DIR", str(HOME_DIR / "browser-profile")),
-            default_site=env("SARATHI_DEFAULT_SITE", "claude"),
+            model=env("JARVIS_MODEL", "claude-opus-5-5"),
+            effort=env("JARVIS_EFFORT", "low"),
+            fast_mode=_flag("JARVIS_FAST", False),
+            stt_backend=env("JARVIS_STT", "auto"),
+            stt_model=env("JARVIS_STT_MODEL", ""),
+            hotkey=env("JARVIS_HOTKEY", "right_option"),
+            speak=_flag("JARVIS_SPEAK", True),
+            voice_rate=int(env("JARVIS_VOICE_RATE", "215")),
+            browser_path=env("JARVIS_BROWSER", "") or _default_browser(),
+            cdp_port=int(env("JARVIS_CDP_PORT", "9222")),
+            profile_dir=env("JARVIS_PROFILE_DIR", str(HOME_DIR / "browser-profile")),
+            default_site=env("JARVIS_DEFAULT_SITE", "claude"),
+            name=env("JARVIS_NAME", "Jarvis").strip() or "Jarvis",
+            call_me=env("JARVIS_CALL_ME", "sir").strip(),
+            voice=env("JARVIS_VOICE", "Daniel").strip(),
+            ack=env("JARVIS_ACK", "chime").strip().lower(),
+            hud=env("JARVIS_HUD", "corner").strip().lower(),
+            wake=_flag("JARVIS_WAKE", False),
+            wake_threshold=float(env("JARVIS_WAKE_THRESHOLD", "0.5")),
         )

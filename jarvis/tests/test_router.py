@@ -1,6 +1,6 @@
 import pytest
 
-from sarathi.router import route
+from jarvis.router import route
 
 
 def r(text):
@@ -15,7 +15,7 @@ CASES = [
     ("Switch to Gemini", ["open_site(site='gemini')"]),
     ("Go to cloud", ["open_site(site='claude')"]),  # Whisper's favourite mistake
     ("Open Chat GPT.", ["open_site(site='chatgpt')"]),
-    ("Hey Sarathi, take me to my Claude", ["open_site(site='claude')"]),
+    ("Hey Jarvis, take me to my Claude", ["open_site(site='claude')"]),
     ("Gemini", ["open_site(site='gemini')"]),
     ("Open the Claude app", ["open_app(name='Claude')"]),
     ("open chatgpt desktop app", ["open_app(name='ChatGPT')"]),
@@ -94,6 +94,9 @@ CASES = [
     ("go to github dot com", ["open_url(url='github.com')"]),
     ("search for best longevity labs on google", ["open_url(url='https://www.google.com/search?q=best+longevity+labs')"]),
     ("look up neuralink on youtube", ["open_url(url='https://www.youtube.com/results?search_query=neuralink')"]),
+    ("search google for brain aging", ["open_url(url='https://www.google.com/search?q=brain+aging')"]),
+    ("search youtube for lofi beats", ["open_url(url='https://www.youtube.com/results?search_query=lofi+beats')"]),
+    ("google longevity clinics", ["open_url(url='https://www.google.com/search?q=longevity+clinics')"]),
     ("stop", ["stop()"]),
 ]
 

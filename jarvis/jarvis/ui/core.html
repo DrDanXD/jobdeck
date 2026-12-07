@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis Core</title>
+<style>
+  :root {
+    --accent: 79, 209, 255;
+    --ink: 232, 244, 252;
+    --mono: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden; background: transparent;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+    color: rgb(var(--ink)); -webkit-font-smoothing: antialiased; user-select: none; cursor: default;
+  }
+  body.demo { background: radial-gradient(ellipse at 50% 32%, #0c1c26 0%, #060c11 55%, #020406 100%); }
+
+  #hud {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
+    transform-origin: 50% 26%;
+    transition: transform .7s cubic-bezier(.2, .8, .2, 1), opacity .7s ease;
+  }
+  body.demo #hud { bottom: 58px; }
+  #hud.dormant { opacity: .5; transform: scale(.6); }
+  #hud.dormant .feed { opacity: 0; }
+
+  #core { width: 100%; height: 50%; min-height: 200px; display: block; flex: none; }
+
+  .meta {
+    margin-top: -4px; text-align: center; padding: 9px 18px 8px; border-radius: 999px;
+    background: rgba(3, 10, 15, .5); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  }
+  body.demo .meta { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .name {
+    font: 600 13px/1 var(--mono); letter-spacing: .6em; padding-left: .6em;
+    color: rgba(var(--accent), .95); text-shadow: 0 0 14px rgba(var(--accent), .55);
+    transition: color .5s, text-shadow .5s;
+  }
+  .status {
+    margin-top: 8px; font: 500 10px/1 var(--mono); letter-spacing: .32em; padding-left: .32em;
+    color: rgba(var(--ink), .5); min-height: 10px;
+  }
+  .status .dot {
+    display: inline-block; width: 5px; height: 5px; border-radius: 50%; margin-right: 8px;
+    vertical-align: 1px; background: rgba(var(--accent), .9); box-shadow: 0 0 8px rgba(var(--accent), .9);
+  }
+
+  .feed {
+    width: min(92%, 520px); margin-top: 16px; display: flex; flex-direction: column; gap: 10px;
+    transition: opacity .5s;
+  }
+  .captions {
+    display: none; flex-direction: column; gap: 6px; text-align: center; padding: 10px 14px;
+    border-radius: 12px; background: rgba(3, 10, 15, .55);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  }
+  .captions.has { display: flex; }
+  body.demo .captions { background: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 0 4px; }
+  .heard, .reply { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+  .heard { -webkit-line-clamp: 2; }
+  .reply { -webkit-line-clamp: 4; }
+  .heard {
+    font-size: 13px; line-height: 1.4; color: rgba(var(--ink), .6);
+    text-shadow: 0 1px 6px rgba(0, 0, 0, .8);
+  }
+  .reply {
+    font-size: 15px; line-height: 1.45; color: rgba(var(--ink), .96);
+    text-shadow: 0 1px 8px rgba(0, 0, 0, .85);
+  }
+  .heard:empty, .reply:empty { display: none; }
+
+  .steps { display: flex; flex-direction: column; gap: 5px; }
+  .steps.collapsed { display: none; }
+  .step {
+    display: flex; align-items: center; gap: 10px; padding: 7px 11px; border-radius: 7px;
+    border: 1px solid rgba(var(--accent), .26); background: rgba(5, 16, 23, .62);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    font: 500 11px/1.25 var(--mono); color: rgba(var(--ink), .9);
+    animation: rise .38s cubic-bezier(.2, .8, .2, 1) both;
+  }
+  .step .tick { color: rgba(var(--accent), .95); }
+  .step .label { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .step .ms { color: rgba(var(--accent), .85); font-variant-numeric: tabular-nums; }
+  .step.fail { border-color: rgba(255, 110, 110, .5); }
+  .step.fail .tick, .step.fail .ms { color: #ff8f8f; }
+  .step.leaving { animation: leave .5s ease both; }
+  @keyframes rise { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+  @keyframes leave { to { opacity: 0; transform: translateY(-6px); } }
+
+  .total {
+    align-self: center; font: 500 10px/1 var(--mono); letter-spacing: .25em; padding: 6px 10px 6px 12px;
+    border-radius: 999px; background: rgba(3, 10, 15, .5);
+    color: rgba(var(--accent), .9); opacity: 0; transition: opacity .4s;
+  }
+  .total.show { opacity: 1; }
+
+  /* Demo-only controls (the browser preview). Hidden in the real HUD. */
+  .controls { display: none; }
+  body.demo .controls {
+    display: flex; gap: 5px; justify-content: center;
+    position: absolute; bottom: 14px; left: 0; right: 0; padding: 0 8px;
+  }
+  .controls button {
+    font: 500 9px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; cursor: pointer;
+    color: rgba(var(--ink), .75); background: rgba(255, 255, 255, .04);
+    border: 1px solid rgba(255, 255, 255, .12); border-radius: 6px; padding: 8px 7px; white-space: nowrap;
+  }
+  .controls button:hover { color: rgb(var(--ink)); border-color: rgba(var(--accent), .5); }
+  .controls button.on { color: rgb(var(--accent)); border-color: rgba(var(--accent), .6); }
+</style>
+</head>
+<body>
+<div id="hud">
+  <canvas id="core"></canvas>
+  <div class="meta">
+    <div class="name" id="name">JARVIS</div>
+    <div class="status" id="status"><span class="dot"></span>STANDING BY</div>
+  </div>
+  <div class="feed">
+    <div class="captions" id="captions">
+      <div class="heard" id="heard"></div>
+      <div class="reply" id="reply"></div>
+    </div>
+    <div class="steps" id="steps"></div>
+    <div class="total" id="total"></div>
+  </div>
+</div>
+<div class="controls" id="controls">
+  <button data-run="tour" class="on">Demo</button>
+  <button data-state="idle">Standby</button>
+  <button data-state="listening">Listen</button>
+  <button data-state="thinking">Think</button>
+  <button data-state="acting">Act</button>
+  <button data-state="speaking">Speak</button>
+</div>
+
+<script>
+(() => {
+  // ---------------------------------------------------------------- states
+  const STYLES = {
+    idle:      { c: [79, 209, 255],  energy: .22, spin: .18, label: "STANDING BY" },
+    listening: { c: [128, 228, 255], energy: .85, spin: .45, label: "LISTENING" },
+    thinking:  { c: [255, 186, 92],  energy: .75, spin: 1.1, label: "THINKING" },
+    acting:    { c: [88, 205, 255],  energy: 1.0, spin: 2.2, label: "EXECUTING" },
+    speaking:  { c: [112, 240, 222], energy: .8,  spin: .55, label: "SPEAKING" },
+    error:     { c: [255, 96, 96],   energy: .6,  spin: .3,  label: "SOMETHING WENT WRONG" },
+  };
+
+  const $ = (id) => document.getElementById(id);
+  const hud = $("hud"), canvas = $("core"), ctx = canvas.getContext("2d");
+  const nameEl = $("name"), statusEl = $("status"), heardEl = $("heard"), replyEl = $("reply");
+  const stepsEl = $("steps"), totalEl = $("total"), captionsEl = $("captions");
+  const syncCaptions = () => captionsEl.classList.toggle("has", !!(heardEl.textContent || replyEl.textContent));
+  const demo = document.body.classList.contains("demo") || /[?&]demo/.test(location.search);
+  if (demo) document.body.classList.add("demo");
+
+  let state = "idle", target = STYLES.idle;
+  const cur = { r: 79, g: 209, b: 255, energy: .22, spin: .18 };
+  let micLevel = 0, level = 0, dormantTimer = null, mode = "corner";
+  const ang = { ticks: 0, a: 0, b: 0, c: 0, sweep: 0, wave: 0 };
+
+  const particles = Array.from({ length: 54 }, () => ({
+    r: .44 + Math.random() * .56, a: Math.random() * Math.PI * 2,
+    s: (Math.random() * .7 + .15) * (Math.random() < .5 ? -1 : 1),
+    size: Math.random() * 1.3 + .35, tw: Math.random() * Math.PI * 2,
+  }));
+  const BARS = 128;
+  const seed = Array.from({ length: BARS }, () => Math.random() * Math.PI * 2);
+
+  // ---------------------------------------------------------------- canvas
+  let W = 0, H = 0;
+  function resize() {
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    const r = canvas.getBoundingClientRect();
+    W = r.width; H = r.height;
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  const col = (a) => `rgba(${cur.r | 0},${cur.g | 0},${cur.b | 0},${Math.max(0, Math.min(1, a))})`;
+  const white = (a) => `rgba(240,250,255,${Math.max(0, Math.min(1, a))})`;
+
+  function arcs(radius, rot, segments, width, alpha) {
+    ctx.lineWidth = width; ctx.strokeStyle = col(alpha); ctx.lineCap = "round";
+    for (const [s, e] of segments) {
+      ctx.beginPath(); ctx.arc(0, 0, radius, s + rot, e + rot); ctx.stroke();
+    }
+  }
+
+  // A made-up voice envelope so the core "talks" while speech plays.
+  function voiceEnvelope(t) {
+    const v = .42 + .24 * Math.sin(t * 8.7) + .18 * Math.sin(t * 21.3 + 1.2) + .14 * Math.sin(t * 3.9);
+    const gaps = Math.sin(t * 1.7) > .82 ? .15 : 1;
+    return Math.max(0, Math.min(1, v * gaps));
+  }
+
+  let last = performance.now();
+  const t0 = last;
+  function frame(now) {
+    const dt = Math.min(.05, (now - last) / 1000); last = now;
+    const t = (now - t0) / 1000;
+    const k = 1 - Math.pow(.02, dt);
+
+    cur.r += (target.c[0] - cur.r) * k; cur.g += (target.c[1] - cur.g) * k; cur.b += (target.c[2] - cur.b) * k;
+    cur.energy += (target.energy - cur.energy) * k; cur.spin += (target.spin - cur.spin) * k;
+    const want = state === "listening" ? micLevel : state === "speaking" ? voiceEnvelope(t) : 0;
+    level += (want - level) * (1 - Math.pow(.0004, dt));
+
+    ang.ticks += dt * cur.spin * .07; ang.a += dt * cur.spin * .55; ang.b -= dt * cur.spin * .85;
+    ang.c += dt * cur.spin * .3; ang.wave += dt * (.4 + cur.spin * .2);
+    ang.sweep += dt * (state === "thinking" ? 3.4 : state === "acting" ? 5.2 : .8);
+    for (const p of particles) p.a += dt * p.s * (.15 + cur.spin * .45);
+
+    draw(t);
+    requestAnimationFrame(frame);
+  }
+
+  function draw(t) {
+    ctx.clearRect(0, 0, W, H);
+    const cx = W / 2, cy = H / 2, R = Math.min(W, H) * .46, E = cur.energy;
+    ctx.save(); ctx.translate(cx, cy);
+    if (!demo) {  // a dark lens behind the orb so it pops on light wallpapers
+      const lens = ctx.createRadialGradient(0, 0, R * .2, 0, 0, R * 1.04);
+      lens.addColorStop(0, "rgba(2,8,12,.82)"); lens.addColorStop(.8, "rgba(2,8,12,.62)"); lens.addColorStop(1, "rgba(2,8,12,0)");
+      ctx.fillStyle = lens; ctx.beginPath(); ctx.arc(0, 0, R * 1.04, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalCompositeOperation = "lighter";
+
+    // halo
+    let g = ctx.createRadialGradient(0, 0, R * .1, 0, 0, R * 1.08);
+    g.addColorStop(0, col(.16 * E + .04)); g.addColorStop(.55, col(.05 * E + .01)); g.addColorStop(1, col(0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, R * 1.08, 0, Math.PI * 2); ctx.fill();
+
+    // outer dial
+    ctx.save(); ctx.rotate(ang.ticks);
+    for (let i = 0; i < 144; i++) {
+      const a = i / 144 * Math.PI * 2, long = i % 12 === 0, mid = i % 6 === 0;
+      const r1 = R * .985, r2 = R * (long ? .905 : mid ? .935 : .955);
+      ctx.strokeStyle = col(long ? .6 : mid ? .32 : .14 + .12 * E);
+      ctx.lineWidth = long ? 1.4 : 1;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * r1, Math.sin(a) * r1); ctx.lineTo(Math.cos(a) * r2, Math.sin(a) * r2); ctx.stroke();
+    }
+    ctx.restore();
+
+    // rings
+    arcs(R * .85, ang.a, [[0, .95], [1.2, 2.35], [2.62, 3.5], [3.85, 5.95]], 2.2, .45 + .35 * E);
+    const segB = Array.from({ length: 9 }, (_, i) => [i * .698, i * .698 + .48]);
+    arcs(R * .775, ang.b, segB, 1.1, .3 + .3 * E);
+    ctx.save(); ctx.rotate(ang.c); ctx.setLineDash([1.5, 7]);
+    ctx.lineWidth = 1.2; ctx.strokeStyle = col(.4 + .3 * E);
+    ctx.beginPath(); ctx.arc(0, 0, R * .705, 0, Math.PI * 2); ctx.stroke(); ctx.restore();
+
+    // sweep: a bright comet on the outer ring while thinking / executing
+    const sweepAlpha = state === "thinking" || state === "acting" ? .95 : .18 * E;
+    ctx.save(); ctx.rotate(ang.sweep);
+    for (let i = 0; i < 26; i++) {
+      ctx.strokeStyle = col(sweepAlpha * (1 - i / 26)); ctx.lineWidth = 3 - i * .08;
+      ctx.beginPath(); ctx.arc(0, 0, R * .85, -i * .05 - .05, -i * .05); ctx.stroke();
+    }
+    ctx.restore();
+
+    // radial waveform
+    const base = R * .47;
+    for (let i = 0; i < BARS; i++) {
+      const a = i / BARS * Math.PI * 2 + ang.wave * .25;
+      const wob = .5 + .5 * Math.sin(seed[i] + t * 7.5 + i * .35);
+      const len = R * .012 * (.6 + .4 * Math.sin(t * 1.8 + i * .2)) + level * R * .2 * (.25 + .75 * wob);
+      ctx.strokeStyle = col(.22 + .55 * level + .1 * E); ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.moveTo(Math.cos(a) * base, Math.sin(a) * base);
+      ctx.lineTo(Math.cos(a) * (base + len), Math.sin(a) * (base + len)); ctx.stroke();
+    }
+
+    // core
+    const pulse = 1 + .045 * Math.sin(t * 2.1) + .16 * level;
+    const coreR = R * .26 * pulse;
+    g = ctx.createRadialGradient(0, 0, coreR * .4, 0, 0, coreR * 2.3);
+    g.addColorStop(0, col(.35 + .3 * E)); g.addColorStop(.45, col(.1 + .1 * E)); g.addColorStop(1, col(0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, coreR * 2.3, 0, Math.PI * 2); ctx.fill();
+    g = ctx.createRadialGradient(-coreR * .18, -coreR * .2, 0, 0, 0, coreR);
+    g.addColorStop(0, white(.95)); g.addColorStop(.3, col(.95)); g.addColorStop(.72, col(.42)); g.addColorStop(1, col(0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, coreR, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = col(.75); ctx.lineWidth = 1.3;
+    ctx.beginPath(); ctx.arc(0, 0, coreR * 1.18, 0, Math.PI * 2); ctx.stroke();
+    ctx.save(); ctx.rotate(-ang.a * 1.6);
+    arcs(coreR * 1.36, 0, [[0, 1.6], [2.1, 3.7], [4.2, 5.8]], 1, .5 + .3 * E);
+    ctx.restore();
+
+    // particles
+    for (const p of particles) {
+      const r = R * p.r, a = .18 + .55 * E;
+      ctx.fillStyle = col(a * (.45 + .55 * Math.sin(t * 2 + p.tw)));
+      ctx.beginPath(); ctx.arc(Math.cos(p.a) * r, Math.sin(p.a) * r, p.size, 0, Math.PI * 2); ctx.fill();
+    }
+
+    ctx.restore();
+  }
+  requestAnimationFrame(frame);
+
+  // ---------------------------------------------------------------- text
+  function wake() {
+    clearTimeout(dormantTimer);
+    hud.classList.remove("dormant");
+  }
+  function sleepSoon() {
+    clearTimeout(dormantTimer);
+    if (mode === "corner" && !demo) dormantTimer = setTimeout(() => hud.classList.add("dormant"), 6000);
+  }
+  function setAccent([r, g, b]) {
+    document.documentElement.style.setProperty("--accent", `${r}, ${g}, ${b}`);
+  }
+
+  const api = {
+    config(o = {}) {
+      if (o.name) nameEl.textContent = String(o.name).toUpperCase();
+      if (o.mode) mode = o.mode;
+      sleepSoon();
+    },
+    state(s) {
+      state = STYLES[s] ? s : "idle"; target = STYLES[state];
+      setAccent(target.c);
+      statusEl.innerHTML = `<span class="dot"></span>${target.label}`;
+      wake();
+      if (state === "listening") { api.heard(""); api.say(""); api.clear(); }
+      if (state === "idle") sleepSoon();
+    },
+    level(x) { micLevel = Math.max(0, Math.min(1, Number(x) || 0)); },
+    heard(text) { heardEl.textContent = text ? `“${text}”` : ""; syncCaptions(); },
+    say(text) {
+      replyEl.textContent = text || "";
+      stepsEl.classList.toggle("collapsed", !!text);  // the answer replaces the finished steps
+      syncCaptions();
+    },
+    step(label, ms, ok = true) {
+      const el = document.createElement("div");
+      el.className = "step" + (ok ? "" : " fail");
+      el.innerHTML = `<span class="tick">${ok ? "›" : "×"}</span><span class="label"></span><span class="ms"></span>`;
+      el.querySelector(".label").textContent = label;
+      el.querySelector(".ms").textContent = ms == null ? "" : `${Math.round(ms)} ms`;
+      stepsEl.appendChild(el);
+      while (stepsEl.children.length > 4) stepsEl.firstElementChild.remove();
+    },
+    done(ms) {
+      totalEl.textContent = `DONE IN ${Math.round(ms)} MS`;
+      totalEl.classList.add("show");
+    },
+    clear() {
+      stepsEl.innerHTML = ""; stepsEl.classList.remove("collapsed"); totalEl.classList.remove("show");
+    },
+  };
+  window.jarvis = api;
+  api.state("idle");
+
+  // ---------------------------------------------------------------- demo
+  if (!demo) return;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  let run = 0;
+
+  async function talk(ms, r) {   // fake mic level while "you" speak
+    const end = performance.now() + ms;
+    while (performance.now() < end && r === run) {
+      const t = performance.now() / 1000;
+      api.level(.35 + .3 * Math.sin(t * 11) + .25 * Math.random());
+      await sleep(50);
+    }
+    api.level(0);
+  }
+
+  async function tour() {
+    const r = ++run;
+    const ok = () => r === run;
+    while (ok()) {
+      api.state("idle"); await sleep(1600); if (!ok()) return;
+      api.state("listening"); await talk(1700, r); if (!ok()) return;
+      api.heard("Go to Claude, new chat, type hello world and send.");
+      api.state("acting");
+      for (const [label, ms] of [["Open Claude", 12], ["New chat", 9], ["Type “hello world”", 6], ["Send", 4]]) {
+        await sleep(110); if (!ok()) return; api.step(label, ms);
+      }
+      api.done(61); await sleep(500); if (!ok()) return;
+      api.state("speaking"); api.say("Done, sir."); await sleep(1300); if (!ok()) return;
+      api.state("idle"); await sleep(1800); if (!ok()) return;
+
+      api.state("listening"); await talk(2000, r); if (!ok()) return;
+      api.heard("Summarize my last five Claude chats.");
+      api.state("thinking"); await sleep(900); if (!ok()) return;
+      api.step("Open Claude", 11); await sleep(400); if (!ok()) return;
+      api.state("acting"); api.step("Read 5 chats", 2840); await sleep(700); if (!ok()) return;
+      api.state("thinking"); await sleep(1100); if (!ok()) return;
+      api.done(5230);
+      api.state("speaking");
+      api.say("Three threads, sir: the investor pitch, a research plan, and the product roadmap. The pitch needs a sharper opening.");
+      await sleep(4600); if (!ok()) return;
+    }
+  }
+
+  const buttons = [...document.querySelectorAll(".controls button")];
+  buttons.forEach((b) => b.addEventListener("click", () => {
+    buttons.forEach((x) => x.classList.toggle("on", x === b));
+    if (b.dataset.run) { tour(); return; }
+    run++; api.clear(); api.heard(""); api.say("");
+    api.state(b.dataset.state);
+    if (b.dataset.state === "listening") (async () => { const r = run; while (r === run) { await talk(400, r); } })();
+  }));
+  tour();
+})();
+</script>
+</body>
+</html>

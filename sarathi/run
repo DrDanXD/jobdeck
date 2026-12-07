@@ -1,5 +1,0 @@
-#!/usr/bin/env bash
-# Start Sarathi:  ./run [--text | --once "command" | --login | --check]
-cd "$(dirname "$0")"
-source .venv/bin/activate
-exec python -m sarathi "$@"

@@ -22,6 +22,7 @@ class WindowsAdapter(OSAdapter):
         self._keys = Keys()
         self._mouse = Mouse()
         self._speech: subprocess.Popen | None = None
+        self._listener = None
 
     def open_app(self, name: str) -> str:
         # The Start-menu search does fuzzy matching for us.
@@ -64,17 +65,29 @@ class WindowsAdapter(OSAdapter):
         # TODO(windows): walk the UI Automation tree (pip install uiautomation).
         raise NotImplementedError("Reading other apps' text is not built for Windows yet.")
 
-    def say(self, text: str, rate: int = 215) -> None:
+    def say(self, text: str, rate: int = 215, voice: str = "") -> None:
         self.stop_speaking()
         safe = text.replace("'", "''")
+        # Windows voices have other names ("Microsoft George" is British English);
+        # use the requested one when it is installed, else the default voice.
+        hint = voice.replace("'", "''")
+        pick = (
+            f"$v = $s.GetInstalledVoices() | Where-Object {{ $_.VoiceInfo.Name -like '*{hint}*' }} "
+            "| Select-Object -First 1; if ($v) { $s.SelectVoice($v.VoiceInfo.Name) }; "
+            if hint else ""
+        )
         script = (
             "Add-Type -AssemblyName System.Speech; "
-            f"(New-Object System.Speech.Synthesis.SpeechSynthesizer).Speak('{safe}')"
+            "$s = New-Object System.Speech.Synthesis.SpeechSynthesizer; "
+            f"{pick}$s.Speak('{safe}')"
         )
         self._speech = subprocess.Popen(
             ["powershell", "-NoProfile", "-Command", script],
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
+
+    def is_speaking(self) -> bool:
+        return self._speech is not None and self._speech.poll() is None
 
     def stop_speaking(self) -> None:
         if self._speech and self._speech.poll() is None:
@@ -89,7 +102,7 @@ class WindowsAdapter(OSAdapter):
         except Exception:
             pass
 
-    def run_hotkey_loop(self, key: str, on_down, on_up) -> None:
+    def install_hotkey(self, key: str, on_down, on_up) -> None:
         from pynput import keyboard
 
         names = {"right_option": "alt_r", "right_control": "ctrl_r", "right_shift": "shift_r"}
@@ -108,5 +121,6 @@ class WindowsAdapter(OSAdapter):
                 held["down"] = False
                 on_up()
 
-        with keyboard.Listener(on_press=press, on_release=release) as listener:
-            listener.join()
+        # The listener runs on its own thread; run_main_loop() keeps Jarvis alive.
+        self._listener = keyboard.Listener(on_press=press, on_release=release)
+        self._listener.start()

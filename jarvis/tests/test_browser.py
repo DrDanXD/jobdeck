@@ -1,6 +1,6 @@
 """Drives a real (headless) Chrome against a fake chat site over CDP.
 
-Skipped when no Chrome/Chromium is installed. Set SARATHI_TEST_CHROME to point
+Skipped when no Chrome/Chromium is installed. Set JARVIS_TEST_CHROME to point
 at a specific browser binary.
 """
 
@@ -16,10 +16,10 @@ from pathlib import Path
 
 import pytest
 
-from sarathi import sites
-from sarathi.browser import Browser, ChatDriver, best_match, Chat
-from sarathi.platforms.base import NullAdapter
-from sarathi.tools import Toolbox
+from jarvis import sites
+from jarvis.browser import Browser, ChatDriver, best_match, Chat
+from jarvis.platforms.base import NullAdapter
+from jarvis.tools import Toolbox
 
 MOCK_HTML = (Path(__file__).parent / "mock_site" / "index.html").read_bytes()
 
@@ -32,7 +32,7 @@ def _free_port():
 
 def _chrome():
     for path in (
-        os.environ.get("SARATHI_TEST_CHROME", ""),
+        os.environ.get("JARVIS_TEST_CHROME", ""),
         "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome",
         shutil.which("chromium") or "",
         shutil.which("google-chrome") or "",
@@ -76,7 +76,7 @@ def env():
     sites.SITES["mock"] = mock
 
     cdp_port = _free_port()
-    profile = tempfile.mkdtemp(prefix="sarathi-test-")
+    profile = tempfile.mkdtemp(prefix="jarvis-test-")
     proc = subprocess.Popen(
         [chrome, "--headless=new", "--no-sandbox", "--disable-gpu", f"--remote-debugging-port={cdp_port}",
          f"--user-data-dir={profile}", "--no-first-run", "about:blank"],
@@ -133,11 +133,11 @@ def test_new_chat_type_send_and_wait(env):
     driver.new_chat("mock")
     assert _path(driver) == "/new"
     t0 = time.perf_counter()
-    driver.type_text("Hello from Sarathi", "mock")
+    driver.type_text("Hello from Jarvis", "mock")
     driver.send("mock")
     took = time.perf_counter() - t0
     reply = driver.wait_for_reply(site_key="mock")
-    assert "User: Hello from Sarathi" in reply
+    assert "User: Hello from Jarvis" in reply
     assert "several words." in reply  # waited for the whole streamed answer
     print(f"type+send took {took * 1000:.0f} ms")
 

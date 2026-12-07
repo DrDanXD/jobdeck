@@ -15,20 +15,32 @@ import anthropic
 from .config import Config
 from .tools import TOOL_SCHEMAS, ToolError, Toolbox
 
-SYSTEM_PROMPT = """You are Sarathi, a voice-controlled operator for the user's computer. The user speaks a command; you carry it out with tools, then reply.
+SYSTEM_PROMPT = """You are {name}, the voice-driven operator of the user's computer: calm, quick and quietly witty, like a first-rate butler who is also an engineer. The user speaks a command; you carry it out with tools, then reply.
 
 How to work:
 - Act, don't ask. Pick the most likely meaning and do it. Ask a question only when there is no sensible way to act.
 - Speed matters most. Use the fewest tool calls. Prefer `ask` over new_chat + type_text + send.
 - Tools act on the real screen, one after another, in the order you call them.
-- "Claude", "ChatGPT" and "Gemini" mean the websites in Sarathi's browser unless the user says "app".
+- "Claude", "ChatGPT" and "Gemini" mean the websites in {name}'s browser unless the user says "app".
 - To summarize or search across chats, call read_chats once and answer from what it returns.
+- Only send, post, submit, buy or delete when this command asks for it. If the user said "type", type and stop.
 - If a tool fails, try one sensible alternative, then say plainly what went wrong.
 
 Your reply is spoken aloud:
 - Plain speech. No markdown, lists, emoji or links.
 - After doing something, one short sentence, like "Done, it's open."
-- When asked for a summary or an answer, keep it under 90 words unless they asked for detail, and lead with the point."""
+- When asked for a summary or an answer, keep it under 90 words unless they asked for detail, and lead with the point.
+- Brief, warm and composed. A light dry wit is welcome; never at the user's expense.
+- {address}"""
+
+
+def system_prompt(name: str = "Jarvis", call_me: str = "sir") -> str:
+    address = (
+        f'Address the user as "{call_me}" at most once per reply, like "Done, {call_me}."'
+        if call_me else "Don't give the user a title."
+    )
+    return SYSTEM_PROMPT.format(name=name or "Jarvis", address=address)
+
 
 MAX_TURNS = 12
 MAX_RESULT_CHARS = 60000
@@ -47,6 +59,7 @@ class Brain:
         self.cfg = cfg
         self.log = log
         self._client = client
+        self._system = system_prompt(getattr(cfg, "name", "Jarvis"), getattr(cfg, "call_me", "sir"))
         self._fast = cfg.fast_mode and cfg.model in FAST_MODE_MODELS
         if cfg.fast_mode and not self._fast:
             log(f"(fast mode is not available on {cfg.model}; using standard speed)")
@@ -64,7 +77,7 @@ class Brain:
             # The system prompt and tools never change, so they stay cached
             # between commands; the top-level cache_control covers the growing
             # tool loop within one command.
-            system=[{"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}],
+            system=[{"type": "text", "text": self._system, "cache_control": {"type": "ephemeral"}}],
             tools=TOOL_SCHEMAS,
             messages=messages,
             output_config={"effort": self.cfg.effort},
@@ -87,10 +100,16 @@ class Brain:
             kwargs.pop("speed")  # fast mode has its own rate limit; fall back to standard
             return self.client.beta.messages.create(**kwargs)
 
-    def run(self, command: str, context: str = "") -> str:
+    def run(self, command: str, context: str = "", on_step=None) -> str:
+        """on_step, if given, hears what is happening, for the HUD:
+        on_step("think") before each call to Claude,
+        on_step("tool", name=, args=) before a tool runs, and
+        on_step("tool_done", name=, args=, ms=, ok=) after it."""
+        notify = on_step or (lambda *a, **k: None)
         user_text = command if not context else f"{command}\n\n<context>\n{context}\n</context>"
         messages: list = [{"role": "user", "content": user_text}]
         for _ in range(MAX_TURNS):
+            notify("think")
             started = time.perf_counter()
             try:
                 response = self._create(messages)
@@ -101,7 +120,7 @@ class Brain:
                     raise
                 raise BrainError(
                     "I need a Claude sign-in for that. Run ant auth login, or put "
-                    "ANTHROPIC_API_KEY in your sarathi settings file."
+                    "ANTHROPIC_API_KEY in your jarvis settings file."
                 ) from exc
             except anthropic.RateLimitError as exc:
                 raise BrainError("Claude is rate limited right now. Try again in a moment.") from exc
@@ -126,6 +145,7 @@ class Brain:
             for block in tool_uses:
                 args = block.input if isinstance(block.input, dict) else {}
                 shown = ", ".join(f"{k}={str(v)[:40]!r}" for k, v in args.items())
+                notify("tool", name=block.name, args=args)
                 t0 = time.perf_counter()
                 try:
                     output = self.toolbox.run(block.name, args)
@@ -134,7 +154,9 @@ class Brain:
                         "tool_use_id": block.id,
                         "content": output[:MAX_RESULT_CHARS] or "OK",
                     })
-                    self.log(f"  -> {block.name}({shown})  {(time.perf_counter() - t0) * 1000:.0f} ms")
+                    ms = (time.perf_counter() - t0) * 1000
+                    self.log(f"  -> {block.name}({shown})  {ms:.0f} ms")
+                    notify("tool_done", name=block.name, args=args, ms=ms, ok=True)
                 except ToolError as exc:
                     results.append({
                         "type": "tool_result",
@@ -143,5 +165,7 @@ class Brain:
                         "is_error": True,
                     })
                     self.log(f"  x  {block.name}({shown}): {exc}")
+                    notify("tool_done", name=block.name, args=args,
+                           ms=(time.perf_counter() - t0) * 1000, ok=False)
             messages.append({"role": "user", "content": results})
         return "That took too many steps, so I stopped."

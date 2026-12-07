@@ -11,6 +11,7 @@ import importlib.util
 import platform
 import threading
 import time
+from collections import deque
 
 import numpy as np
 
@@ -18,7 +19,7 @@ SAMPLE_RATE = 16000
 
 # Words Whisper should expect. Helps it write "Claude", not "cloud".
 VOCAB_PROMPT = (
-    "Sarathi, open Claude, ChatGPT, Gemini. New chat. Go to my chat about the pitch deck. "
+    "Jarvis, open Claude, ChatGPT, Gemini. New chat. Go to my chat about the pitch deck. "
     "Type hello and send. Summarize my chats."
 )
 
@@ -28,37 +29,68 @@ HALLUCINATIONS = {"", "you", "thank you.", "thank you", "thanks for watching!", 
 
 class Recorder:
     """Keeps the mic stream open so recording starts instantly (no clipped
-    first word); audio is only kept while the talk key is held."""
+    first word). Audio is only kept while recording, plus a short rolling
+    buffer so a wake word can include the words said just before it fired.
 
-    def __init__(self):
+    on_level(rms) gets the loudness of every block (drives the HUD orb).
+    on_audio(block) gets every block (feeds the wake word).
+    Both run on the audio thread, so they must return fast."""
+
+    def __init__(self, on_level=None, on_audio=None, preroll_seconds: float = 1.0):
         import sounddevice as sd
 
         self._frames: list[np.ndarray] = []
+        self._ring: deque[np.ndarray] = deque()
+        self._ring_samples = 0
+        self._ring_max = int(preroll_seconds * SAMPLE_RATE)
         self._recording = False
         self._lock = threading.Lock()
+        self.on_level = on_level
+        self.on_audio = on_audio
         self._stream = sd.InputStream(
             samplerate=SAMPLE_RATE, channels=1, dtype="float32", callback=self._callback
         )
         self._stream.start()
 
     def _callback(self, indata, frames, time_info, status):
-        if self._recording:
-            with self._lock:
-                self._frames.append(indata.copy())
+        block = indata[:, 0].copy()
+        with self._lock:
+            if self._recording:
+                self._frames.append(block)
+            else:
+                self._ring.append(block)
+                self._ring_samples += block.size
+                while self._ring and self._ring_samples - self._ring[0].size >= self._ring_max:
+                    self._ring_samples -= self._ring.popleft().size
+        if self.on_level is not None:
+            self.on_level(float(np.sqrt(np.mean(block * block))) if block.size else 0.0)
+        if self.on_audio is not None:
+            self.on_audio(block)
 
-    def start(self) -> None:
+    def start(self, preroll: float = 0.0) -> None:
+        """Start keeping audio. preroll: seconds from just before now to keep too."""
         with self._lock:
             self._frames = []
-        self._recording = True
+            if preroll > 0 and self._ring:
+                tail = np.concatenate(self._ring)[-int(preroll * SAMPLE_RATE):]
+                self._frames.append(tail)
+            self._ring.clear()
+            self._ring_samples = 0
+            self._recording = True
 
     def stop(self) -> np.ndarray:
         time.sleep(0.12)  # catch the tail of the last word
-        self._recording = False
         with self._lock:
+            self._recording = False
             frames, self._frames = self._frames, []
         if not frames:
             return np.zeros(0, dtype=np.float32)
         return np.concatenate(frames).reshape(-1)
+
+    def cancel(self) -> None:
+        with self._lock:
+            self._recording = False
+            self._frames = []
 
     def close(self) -> None:
         self._stream.stop()

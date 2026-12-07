@@ -3,11 +3,11 @@ Claude client (no network, no API key)."""
 
 from types import SimpleNamespace as NS
 
-from sarathi.app import Sarathi
-from sarathi.brain import Brain
-from sarathi.config import Config
-from sarathi.platforms.base import NullAdapter
-from sarathi.tools import ToolError
+from jarvis.app import Jarvis
+from jarvis.brain import Brain
+from jarvis.config import Config
+from jarvis.platforms.base import NullAdapter
+from jarvis.tools import ToolError
 
 
 def cfg(**over):
@@ -116,7 +116,7 @@ def test_fast_path_failure_hands_over_to_brain():
     toolbox = FakeToolbox(fail={"open_app"})
     os_adapter = NullAdapter()
     brain = Brain(toolbox, cfg(), client=client, log=lambda *a: None)
-    app = Sarathi(cfg(), os_adapter, toolbox, brain, log=lambda *a: None)
+    app = Jarvis(cfg(), os_adapter, toolbox, brain, log=lambda *a: None)
 
     reply = app.handle("open spotify and type hello")
     assert reply == "Opened YouTube in the browser."
@@ -129,7 +129,7 @@ def test_fast_path_failure_hands_over_to_brain():
 def test_fast_path_success_never_calls_claude():
     client = FakeClient([])
     toolbox = FakeToolbox()
-    app = Sarathi(cfg(), NullAdapter(), toolbox, Brain(toolbox, cfg(), client=client),
+    app = Jarvis(cfg(), NullAdapter(), toolbox, Brain(toolbox, cfg(), client=client),
                   log=lambda *a: None)
     assert app.handle("go to claude and open a new chat") == ""
     assert toolbox.ran == [("open_site", {"site": "claude"}), ("new_chat", {"site": "claude"})]
@@ -139,7 +139,7 @@ def test_fast_path_success_never_calls_claude():
 def test_missing_credentials_becomes_a_spoken_hint():
     import pytest
 
-    from sarathi.brain import BrainError
+    from jarvis.brain import BrainError
 
     class NoAuth(FakeClient):
         def _create(self, **kwargs):

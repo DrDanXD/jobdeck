@@ -38,7 +38,7 @@ _SPLIT = re.compile(
 )
 
 _LEAD = re.compile(
-    r"^(?:(?:hey|ok|okay|yo|hi)[\s,]+)?(?:sarathi|saarathi|sarthi|sarati|charioteer)?[\s,]*"
+    r"^(?:(?:hey|ok|okay|yo|hi)[\s,]+)?(?:jarvis|jarvas|jervis|javis|travis)?[\s,]*"
     r"(?:(?:please|can\s+you|could\s+you|would\s+you|will\s+you|i\s+want\s+you\s+to|"
     r"i\s+need\s+you\s+to|let's|lets|just|now|okay|ok|so)[\s,]+)*",
     re.IGNORECASE,
@@ -278,10 +278,14 @@ def _clause_steps(clause: str, ctx: dict) -> list[Step] | None:
         return [Step("scroll", {"direction": m.group(1), "amount": amount})]
 
     # search the web / youtube
-    m = re.fullmatch(r"(?:search|google|look\s+up)\s+(?:for\s+)?(.+?)(?:\s+on\s+(google|youtube))?", low)
+    m = re.fullmatch(
+        r"(?:search|google|look\s+up)\s+(?:(?:on\s+)?(google|youtube)\s+)?(?:for\s+)?(.+?)"
+        r"(?:\s+(?:on|in)\s+(google|youtube))?",
+        low,
+    )
     if m:
-        query = m.group(1)
-        if m.group(2) == "youtube":
+        query = m.group(2)
+        if "youtube" in (m.group(1), m.group(3)):
             url = "https://www.youtube.com/results?search_query=" + re.sub(r"\s+", "+", query)
         else:
             url = "https://www.google.com/search?q=" + re.sub(r"\s+", "+", query)

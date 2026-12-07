@@ -3,6 +3,8 @@ phones. Everything above it (router, brain, browser driver) is shared."""
 
 from __future__ import annotations
 
+import threading
+
 
 class OSAdapter:
     name = "base"
@@ -36,8 +38,11 @@ class OSAdapter:
         raise NotImplementedError
 
     # Voice and sound
-    def say(self, text: str, rate: int = 215) -> None:
+    def say(self, text: str, rate: int = 215, voice: str = "") -> None:
         print(f"[say] {text}")
+
+    def is_speaking(self) -> bool:
+        return False
 
     def stop_speaking(self) -> None:
         pass
@@ -46,9 +51,28 @@ class OSAdapter:
         pass
 
     # Push-to-talk: call on_down/on_up when the talk key goes down/up.
-    # Blocks and runs the OS event loop.
-    def run_hotkey_loop(self, key: str, on_down, on_up) -> None:
+    def install_hotkey(self, key: str, on_down, on_up) -> None:
         raise NotImplementedError
+
+    # The main loop. On a Mac it is the AppKit loop that also draws the HUD,
+    # so it must run on the main thread. Blocks until stop_main_loop() or Ctrl+C.
+    _main_stop: threading.Event | None = None
+
+    def run_main_loop(self) -> None:
+        self._main_stop = threading.Event()
+        try:
+            while not self._main_stop.wait(0.25):  # short waits so Ctrl+C still works
+                pass
+        except KeyboardInterrupt:
+            pass
+
+    def stop_main_loop(self) -> None:
+        if self._main_stop is not None:
+            self._main_stop.set()
+
+    def run_hotkey_loop(self, key: str, on_down, on_up) -> None:
+        self.install_hotkey(key, on_down, on_up)
+        self.run_main_loop()
 
 
 class NullAdapter(OSAdapter):
@@ -76,5 +100,8 @@ class NullAdapter(OSAdapter):
         self.log.append(("read_screen",))
         return "(screen text unavailable in dry run)"
 
-    def say(self, text: str, rate: int = 215) -> None:
+    def say(self, text: str, rate: int = 215, voice: str = "") -> None:
         self.log.append(("say", text))
+
+    def install_hotkey(self, key: str, on_down, on_up) -> None:
+        self.log.append(("install_hotkey", key))

@@ -1,4 +1,4 @@
-"""The AI chat sites Sarathi knows how to drive.
+"""The AI chat sites Jarvis knows how to drive.
 
 To add a site (Perplexity, Grok, DeepSeek...), add one Site entry and a few
 aliases. Every driver action (new chat, list chats, type, send, read) is

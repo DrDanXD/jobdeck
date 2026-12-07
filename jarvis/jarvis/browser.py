@@ -4,8 +4,8 @@ Why CDP and not clicking pixels: it talks to the page directly, so every
 action takes milliseconds, it can read every chat, and the same code runs on
 Mac, Windows and Linux.
 
-Sarathi starts its own Chrome window with a separate profile
-(~/.sarathi/browser-profile). Log in to Claude, ChatGPT and Gemini there once;
+Jarvis starts its own Chrome window with a separate profile
+(~/.jarvis/browser-profile). Log in to Claude, ChatGPT and Gemini there once;
 the logins are remembered.
 """
 
@@ -119,7 +119,7 @@ class Tab:
 
 
 class Browser:
-    """Finds, starts and talks to the Chrome instance Sarathi controls."""
+    """Finds, starts and talks to the Chrome instance Jarvis controls."""
 
     def __init__(self, port: int = 9222, browser_path: str = "", profile_dir: str = ""):
         self.port = port
@@ -157,7 +157,7 @@ class Browser:
         path = self.browser_path
         if not path or not (Path(path).exists() or shutil.which(path)):
             raise BrowserError(
-                f"Could not find Chrome at '{path}'. Install Google Chrome or set SARATHI_BROWSER."
+                f"Could not find Chrome at '{path}'. Install Google Chrome or set JARVIS_BROWSER."
             )
         Path(self.profile_dir).mkdir(parents=True, exist_ok=True)
         args = [path, f"--user-data-dir={self.profile_dir}", "--no-first-run", "--no-default-browser-check"]
@@ -166,7 +166,7 @@ class Browser:
         return args
 
     def open_for_login(self, urls: list[str]) -> None:
-        """Open Sarathi's Chrome profile *without* remote control, so Google and
+        """Open Jarvis's Chrome profile *without* remote control, so Google and
         the AI sites treat it as a normal browser while you sign in."""
         subprocess.Popen(
             self._chrome_args(remote_control=False) + urls,
@@ -181,7 +181,7 @@ class Browser:
             args,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            start_new_session=True,  # keep Chrome open when Sarathi quits
+            start_new_session=True,  # keep Chrome open when Jarvis quits
         )
         self.pid = proc.pid
         deadline = time.monotonic() + 15
@@ -372,7 +372,7 @@ def best_match(query: str, chats: list[Chat]) -> tuple[Chat | None, float]:
 
 
 class ChatDriver:
-    """Everything Sarathi does inside AI chat sites."""
+    """Everything Jarvis does inside AI chat sites."""
 
     def __init__(self, browser: Browser):
         self.browser = browser

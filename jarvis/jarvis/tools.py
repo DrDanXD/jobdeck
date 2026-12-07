@@ -1,4 +1,4 @@
-"""The actions Sarathi can take. The fast-path router and the Claude brain both
+"""The actions Jarvis can take. The fast-path router and the Claude brain both
 call these same tools, so they behave the same whichever one decides."""
 
 from __future__ import annotations
@@ -27,7 +27,7 @@ def _site_prop(desc: str = "Which AI site. Leave out to use the current one.") -
 TOOL_SCHEMAS: list[dict] = [
     {
         "name": "open_site",
-        "description": "Bring an AI chat site (Claude, ChatGPT, Gemini) to the front in Sarathi's browser.",
+        "description": "Bring an AI chat site (Claude, ChatGPT, Gemini) to the front in Jarvis's browser.",
         "input_schema": {
             "type": "object",
             "properties": {"site": _site_prop("Which AI site.")},
@@ -95,7 +95,7 @@ TOOL_SCHEMAS: list[dict] = [
     },
     {
         "name": "read_page",
-        "description": "Read the text of the open chat or web page in Sarathi's browser.",
+        "description": "Read the text of the open chat or web page in Jarvis's browser.",
         "input_schema": {
             "type": "object",
             "properties": {"site": _site_prop(), "max_chars": {"type": "integer"}},
@@ -131,7 +131,7 @@ TOOL_SCHEMAS: list[dict] = [
     },
     {
         "name": "open_url",
-        "description": "Open a web address in a new tab of Sarathi's browser.",
+        "description": "Open a web address in a new tab of Jarvis's browser.",
         "input_schema": {
             "type": "object",
             "properties": {"url": {"type": "string"}},
@@ -165,6 +165,58 @@ TOOL_SCHEMAS: list[dict] = [
         "input_schema": {"type": "object", "properties": {}},
     },
 ]
+
+
+def _clip(text: str, limit: int = 26) -> str:
+    text = " ".join(str(text).split())
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _site_name(key) -> str:
+    site = SITES.get(str(key or "").lower())
+    return site.name if site else ""
+
+
+def describe(tool: str, args: dict | None = None) -> str:
+    """A short label for the HUD: 'Open Claude', 'Type "hello world"', 'Send'."""
+    a = args or {}
+    site = _site_name(a.get("site"))
+    if tool == "open_site":
+        return f"Open {site or 'site'}"
+    if tool == "new_chat":
+        return "New chat"
+    if tool == "list_chats":
+        return "List chats"
+    if tool == "open_chat":
+        return f'Open chat “{_clip(a.get("query", ""), 22)}”'
+    if tool == "type_text":
+        return f'Type “{_clip(a.get("text", ""))}”'
+    if tool == "send":
+        return "Send"
+    if tool == "ask":
+        return f"Ask {site or 'AI'}"
+    if tool == "read_page":
+        return "Read the page"
+    if tool == "read_chats":
+        n = a.get("limit")
+        return f"Read {n} chats" if n else "Read chats"
+    if tool == "wait_for_reply":
+        return "Wait for the reply"
+    if tool == "open_app":
+        return f"Open {_clip(a.get('name', 'app'), 22)}"
+    if tool == "open_url":
+        url = str(a.get("url", ""))
+        host = url.split("://", 1)[-1].split("/", 1)[0].removeprefix("www.")
+        return f"Open {_clip(host or url, 24)}"
+    if tool == "press_keys":
+        return f"Press {_clip(a.get('keys', ''), 20)}"
+    if tool == "scroll":
+        return f"Scroll {a.get('direction', 'down')}"
+    if tool == "read_screen":
+        return "Read the screen"
+    if tool == "stop":
+        return "Stop"
+    return tool.replace("_", " ").capitalize()
 
 
 class Toolbox:

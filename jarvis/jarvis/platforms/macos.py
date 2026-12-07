@@ -8,7 +8,7 @@ Uses Apple's own APIs through PyObjC:
   - `say` and `afplay` for voice and sounds
 
 Permissions (System Settings > Privacy & Security), for the app you run
-Sarathi from (Terminal, iTerm, VS Code...):
+Jarvis from (Terminal, iTerm, VS Code...):
   - Accessibility      -> send keys, read other apps' text
   - Input Monitoring   -> hear the push-to-talk key
   - Microphone         -> hear you
@@ -17,6 +17,7 @@ Sarathi from (Terminal, iTerm, VS Code...):
 from __future__ import annotations
 
 import difflib
+import re
 import subprocess
 import time
 from pathlib import Path
@@ -38,10 +39,8 @@ from ApplicationServices import (
 from CoreFoundation import (
     CFMachPortCreateRunLoopSource,
     CFRunLoopAddSource,
-    CFRunLoopGetCurrent,
-    CFRunLoopRunInMode,
+    CFRunLoopGetMain,
     kCFRunLoopCommonModes,
-    kCFRunLoopDefaultMode,
 )
 
 from .base import OSAdapter
@@ -109,10 +108,12 @@ class MacOSAdapter(OSAdapter):
 
     def __init__(self):
         self._speech: subprocess.Popen | None = None
+        self._voices: dict[str, str] | None = None
+        self._taps: list = []  # keep the event tap and its callback alive
         if not AXIsProcessTrusted():
             print(
                 "! Accessibility permission is off. Turn it on for your terminal app in\n"
-                "  System Settings > Privacy & Security > Accessibility, then restart Sarathi."
+                "  System Settings > Privacy & Security > Accessibility, then restart Jarvis."
             )
 
     # -- apps and windows -------------------------------------------------- #
@@ -241,9 +242,37 @@ class MacOSAdapter(OSAdapter):
 
     # -- voice and sounds --------------------------------------------------- #
 
-    def say(self, text: str, rate: int = 215) -> None:
+    def _voice_name(self, wanted: str) -> str | None:
+        """The installed voice that matches `wanted` ("Daniel" also finds
+        "Daniel (Enhanced)"), or None to use the system voice."""
+        if not wanted:
+            return None
+        if self._voices is None:
+            out = subprocess.run(["say", "-v", "?"], capture_output=True, text=True).stdout
+            names = [re.split(r"\s{2,}", line.strip())[0] for line in out.splitlines() if line.strip()]
+            self._voices = {n.lower(): n for n in names}
+        key = wanted.lower()
+        if key in self._voices:
+            return self._voices[key]
+        for low, name in self._voices.items():
+            if low.startswith(key):
+                return name
+        print(f"(voice '{wanted}' is not installed; using the system voice. Add it in "
+              "System Settings > Accessibility > Spoken Content > System Voice > Manage Voices)")
+        self._voices[key] = ""
+        return None
+
+    def say(self, text: str, rate: int = 215, voice: str = "") -> None:
         self.stop_speaking()
-        self._speech = subprocess.Popen(["say", "-r", str(rate), text])
+        cmd = ["say", "-r", str(rate)]
+        name = self._voice_name(voice)
+        if name:
+            cmd += ["-v", name]
+        # A leading "-" would be read as an option; a space in front is spoken the same.
+        self._speech = subprocess.Popen(cmd + [" " + text if text.startswith("-") else text])
+
+    def is_speaking(self) -> bool:
+        return self._speech is not None and self._speech.poll() is None
 
     def stop_speaking(self) -> None:
         if self._speech and self._speech.poll() is None:
@@ -257,7 +286,7 @@ class MacOSAdapter(OSAdapter):
 
     # -- push-to-talk key ---------------------------------------------------- #
 
-    def run_hotkey_loop(self, key: str, on_down, on_up) -> None:
+    def install_hotkey(self, key: str, on_down, on_up) -> None:
         key = key.lower()
         if key in TALK_MODIFIERS:
             keycode, flag = TALK_MODIFIERS[key]
@@ -315,7 +344,24 @@ class MacOSAdapter(OSAdapter):
             )
         tap_ref.append(tap)
         source = CFMachPortCreateRunLoopSource(None, tap, 0)
-        CFRunLoopAddSource(CFRunLoopGetCurrent(), source, kCFRunLoopCommonModes)
+        CFRunLoopAddSource(CFRunLoopGetMain(), source, kCFRunLoopCommonModes)
         Quartz.CGEventTapEnable(tap, True)
-        while True:  # short slices so Ctrl+C still works
-            CFRunLoopRunInMode(kCFRunLoopDefaultMode, 0.25, False)
+        self._taps.append((tap, source, callback))
+
+    # -- main loop: AppKit, so the HUD window can draw ------------------------ #
+
+    def run_main_loop(self) -> None:
+        from AppKit import NSApplication, NSApplicationActivationPolicyAccessory
+        from PyObjCTools import AppHelper
+
+        app = NSApplication.sharedApplication()
+        app.setActivationPolicy_(NSApplicationActivationPolicyAccessory)  # no Dock icon
+        try:
+            AppHelper.runEventLoop(installInterrupt=True)  # Ctrl+C stops it
+        except KeyboardInterrupt:
+            pass
+
+    def stop_main_loop(self) -> None:
+        from PyObjCTools import AppHelper
+
+        AppHelper.callAfter(AppHelper.stopEventLoop)
